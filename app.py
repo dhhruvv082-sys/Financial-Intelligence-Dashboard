@@ -11,7 +11,90 @@ st.set_page_config(
     page_icon="💰",
     layout="wide"
 )
+# DASHBOARD DESIGN
 
+st.markdown("""
+<style>
+
+/* Main dashboard spacing */
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+    max-width: 1500px;
+}
+
+/* Main heading */
+h1 {
+    font-size: 36px !important;
+    font-weight: 700 !important;
+    letter-spacing: -1px;
+}
+
+/* Section headings */
+h2, h3 {
+    font-weight: 600 !important;
+}
+
+/* Financial metric cards */
+[data-testid="stMetric"] {
+    background-color: #202936;
+    border: 1px solid #344256;
+    padding: 20px;
+    border-radius: 12px;
+}
+
+/* Metric labels */
+[data-testid="stMetricLabel"] {
+    color: #B8C7D9;
+    font-size: 14px;
+}
+
+/* Metric values */
+[data-testid="stMetricValue"] {
+    font-size: 28px;
+    font-weight: 700;
+}
+
+/* Sidebar */
+[data-testid="stSidebar"] {
+    background-color: #151D29;
+}
+
+/* Data tables */
+[data-testid="stDataFrame"] {
+    border-radius: 10px;
+}
+
+/* Horizontal separators */
+hr {
+    border-color: #344256;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+def style_chart(ax, title, xlabel, ylabel):
+
+    ax.set_title(
+        title,
+        fontsize=14,
+        fontweight="bold",
+        pad=15
+    )
+
+    ax.set_xlabel(xlabel, fontsize=11)
+    ax.set_ylabel(ylabel, fontsize=11)
+
+    ax.grid(
+        axis="y",
+        linestyle="--",
+        alpha=0.3
+    )
+
+    ax.set_axisbelow(True)
+
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
 
 # 2. LOAD AND CLEAN DATA
 
@@ -45,14 +128,20 @@ st.caption(
 st.divider()
 
 # 4. SIDEBAR FILTER
+st.sidebar.title("Dashboard Controls")
 
-st.sidebar.title("Dashboard Filters")
+st.sidebar.markdown("---")
 
-months = sorted(df["month"].unique())
+st.sidebar.subheader("📅 Date Filters")
+
+available_months = sorted(
+    df["month"].dropna().unique().tolist()
+)
 
 selected_month = st.sidebar.selectbox(
     "Select Month",
-    ["All Months"] + months
+    options=["All Months"] + available_months,
+    key="dashboard_month_filter"
 )
 
 if selected_month == "All Months":
@@ -61,11 +150,6 @@ else:
     filtered_df = df[
         df["month"] == selected_month
     ].copy()
-
-st.sidebar.divider()
-
-st.sidebar.write("Financial Intelligence Dashboard")
-st.sidebar.caption("Built with Python and Streamlit")
 
 # 5. FINANCIAL CALCULATIONS
 
@@ -86,31 +170,33 @@ savings_rate = (
 
 # 6. FINANCIAL METRICS
 
-st.subheader("Financial Summary")
+st.subheader("Financial Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric(
-    "Total Income",
-    f"₹{income:,.0f}"
-)
+with col1:
+    st.metric(
+        label="💰 Total Income",
+        value=f"₹{income:,.0f}"
+    )
 
-col2.metric(
-    "Total Expenses",
-    f"₹{expenses:,.0f}"
-)
+with col2:
+    st.metric(
+        label="💸 Total Expenses",
+        value=f"₹{expenses:,.0f}"
+    )
 
-col3.metric(
-    "Remaining Balance",
-    f"₹{balance:,.0f}"
-)
+with col3:
+    st.metric(
+        label="🏦 Remaining Balance",
+        value=f"₹{balance:,.0f}"
+    )
 
-col4.metric(
-    "Savings Rate",
-    f"{savings_rate:.2f}%"
-)
-
-st.divider()
+with col4:
+    st.metric(
+        label="📈 Savings Rate",
+        value=f"{savings_rate:.2f}%"
+    )
 
 # 7. MONTHLY FINANCIAL SUMMARY
 
@@ -136,15 +222,27 @@ monthly_chart = monthly_summary.reset_index()
 
 # 8. MONTHLY INCOME VS EXPENSES
 
-st.subheader("📈 Monthly Income vs Expenses")
+fig, ax = plt.subplots(figsize=(10, 5))
 
-st.line_chart(
-    data=monthly_chart,
-    x="month",
-    y=["Income", "Expense"],
-    x_label="Month",
-    y_label="Amount (INR)"
+monthly_summary[["Income", "Expense"]].plot(
+    kind="bar",
+    ax=ax,
+    width=0.7
 )
+
+style_chart(
+    ax,
+    "Monthly Income vs Expenses",
+    "Month",
+    "Amount (₹)"
+)
+
+plt.xticks(rotation=45)
+plt.tight_layout()
+
+st.pyplot(fig)
+
+plt.close(fig)
 
 # 9. EXPENSES BY CATEGORY
 
@@ -245,20 +343,35 @@ st.bar_chart(
     y_label="Balance (INR)"
 )
 
+df["date"] = pd.to_datetime(df["date"])
 
-# 12. TRANSACTION HISTORY
-
+#  12. TRANSACTION HISTORY
 
 st.subheader("📋 Transaction History")
 
-display_df = filtered_df[
-    ["date", "category", "amount", "type"]
-].sort_values("date", ascending=False)
-
 st.dataframe(
-    display_df,
+    filtered_df,
     use_container_width=True,
-    hide_index=True
+    hide_index=True,
+    column_config={
+        "date": st.column_config.DateColumn(
+            "Transaction Date",
+            format="DD MMM YYYY"
+        ),
+
+        "category": st.column_config.TextColumn(
+            "Category"
+        ),
+
+        "amount": st.column_config.NumberColumn(
+            "Amount (₹)",
+            format="₹%.2f"
+        ),
+
+        "type": st.column_config.TextColumn(
+            "Transaction Type"
+        )
+    }
 )
 
 
@@ -311,6 +424,8 @@ if selected_month == "All Months":
     insight_month = monthly_summary.index[-1]
 else:
     insight_month = selected_month
+
+
 
 # 1. EXPENSE RATIO ANALYSIS
 
